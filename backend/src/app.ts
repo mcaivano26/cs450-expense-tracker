@@ -13,6 +13,8 @@ import { transactionListQuerySchema } from './schemas/transactionQuery.js';
 import { currentMonth, monthlySummaryQuerySchema, monthRange } from './schemas/monthQuery.js';
 import { buildHealthResponse, type HealthResponse } from './types/health.js';
 import { createAuthRouter } from './routes/auth.js';
+import { setBudgetSchema, type SetBudgetInput } from './schemas/budget.js';
+import { compareBudget } from './budget.js';
 
 export const prisma = new PrismaClient();
 
@@ -190,5 +192,67 @@ app.put('/api/transactions/:id', requireAuth, rejectOwnerFields, validateBody(up
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Could not update transaction' });
+  }
+});
+
+// F26B-24 (AC 1): save the budget for a period. Saving again for the same period replaces the amount.
+// PUT /api/budget  body: { "amount": 500, "period": "2026-12" }
+app.put('/api/budget', requireAuth, rejectOwnerFields, validateBody(setBudgetSchema), async (req, res) => {
+  const { amount, period } = req.body as SetBudgetInput;
+  try {
+    const userId = getAuthUserId(res);
+    const budget = await prisma.budget.upsert({
+      where: { userId_period: { userId, period } },
+      update: { amount },
+      create: { userId, amount, period }
+    });
+    res.json({ period: budget.period, amount: budget.amount });
+  } catch (error) {
+    // A valid token for an account that has since been deleted: there is no user to own the row.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      res.status(401).json({ error: AUTH_REQUIRED });
+      return;
+    }
+    console.error(error);
+    res.status(500).json({ error: 'Could not save budget' });
+  }
+});
+
+// F26B-24 (AC 2-4): compare the period's budget to actual spending.
+// GET /api/budget/summary?month=2026-12 (no month means the current month)
+app.get('/api/budget/summary', requireAuth, async (req, res) => {
+  const query = monthlySummaryQuerySchema.safeParse(req.query);
+  if (query.success === false) {
+    res.status(400).json({
+      error: 'Validation failed',
+      issues: query.error.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message }))
+    });
+    return;
+  }
+  const month = query.data.month ?? currentMonth();
+  const { start, end } = monthRange(month);
+
+  try {
+    const userId = getAuthUserId(res);
+    const [budget, expenses] = await Promise.all([
+      prisma.budget.findUnique({ where: { userId_period: { userId, period: month } } }),
+      prisma.transaction.aggregate({
+        where: { userId, type: 'expense', date: { gte: start, lt: end } },
+        _sum: { amount: true }
+      })
+    ]);
+    const spent = expenses._sum.amount ?? 0;
+
+    // AC 4: no budget for this period. Send no remaining balance at all, so nothing can show it as 0.
+    if (!budget) {
+      res.json({ month, budgetSet: false, spent, message: 'No budget set for this period' });
+      return;
+    }
+
+    // AC 2 and 3: budget, actual spending and remaining (negative and overBudget: true when over).
+    res.json({ month, budgetSet: true, ...compareBudget(budget.amount, spent) });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load budget summary' });
   }
 });

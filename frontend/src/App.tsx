@@ -5,6 +5,7 @@ import AddTransactionForm from './components/AddTransactionForm.tsx';
 import EditTransactionForm from './components/EditTransactionForm.tsx';
 import CategoryFilter, { ALL_CATEGORIES } from './components/CategoryFilter.tsx';
 import MonthlySummaryCards from './components/MonthlySummaryCards.tsx';
+import BudgetPanel from './components/BudgetPanel.tsx';
 import { currentMonth, shiftMonth } from './utils/month.ts';
 
 interface AppProps {
@@ -25,6 +26,8 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
   // F26B-7: the month shown in the monthly cards, as "YYYY-MM". Starts on this month.
   const [month, setMonth] = useState(currentMonth);
   const [monthlySummary, setMonthlySummary] = useState<MonthlySummary | null>(null);
+  // F26B-8: bumped after a transaction is saved so the budget overview reloads its spending.
+  const [budgetRefresh, setBudgetRefresh] = useState(0);
 
   async function loadData() {
     setLoading(true);
@@ -66,6 +69,7 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
       setEditingTransaction(null);
       setCategories(cats);
       setMonthlySummary(monthly);
+      setBudgetRefresh((count) => count + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     }
@@ -127,6 +131,9 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
         onPreviousMonth={() => changeMonth(shiftMonth(month, -1))}
         onNextMonth={() => changeMonth(shiftMonth(month, 1))}
       />
+
+      {/* F26B-8: budget for the same month as the cards above. */}
+      <BudgetPanel month={month} refreshKey={budgetRefresh} />
 
       <h2 style={{ margin: '0 0 0.75rem', fontSize: '1.25rem' }}>All time</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>

@@ -1,4 +1,4 @@
-import type { Summary, MonthlySummary, Transaction, FieldIssue, NewTransaction } from '../types/api.ts';
+import type { Summary, MonthlySummary, Transaction, FieldIssue, NewTransaction, BudgetSummary } from '../types/api.ts';
 import { clearSession, getSession, SESSION_EXPIRED_EVENT } from '../auth/session.ts';
 
 /** Login page: the signed-in user's token, sent with every request to a protected route. */
@@ -124,4 +124,25 @@ export async function register(name: string, email: string, password: string): P
   });
   if (response.status === 201) return { ok: true };
   return { ok: false, issues: await authIssues(response, 'Could not create the account. Is the backend running?') };
+}
+
+/** F26B-8: the budget for one month ("YYYY-MM") compared to that month's spending. */
+export function fetchBudgetSummary(month: string): Promise<BudgetSummary> {
+  return getJson<BudgetSummary>(`/api/budget/summary?${new URLSearchParams({ month })}`);
+}
+
+/** F26B-8: saves the budget for a month ("YYYY-MM"). Returns null on success, or the list of field problems. */
+export async function saveBudget(amount: number | undefined, period: string): Promise<FieldIssue[] | null> {
+  const response = await fetch('/api/budget', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ amount, period })
+  });
+  if (response.ok) return null;
+  handleUnauthorized(response);
+  if (response.status === 400) {
+    const body = await response.json();
+    return body.issues ?? [{ field: '', message: body.error ?? 'Validation failed' }];
+  }
+  return [{ field: '', message: 'Something went wrong saving the budget. Is the backend running?' }];
 }

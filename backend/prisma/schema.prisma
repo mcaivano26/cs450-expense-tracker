@@ -16,6 +16,7 @@ model User {
   // Nullable because the demo user (src/demoUser.ts) has no login.
   passwordHash String?
   transactions Transaction[]
+  budgets      Budget[]
 }
 
 model Transaction {
@@ -28,4 +29,18 @@ model Transaction {
   type        String   @default("expense")
   description String?
   user        User     @relation(fields: [userId], references: [id])
+}
+
+model Budget {
+  id        String   @id @default(cuid())
+  userId    String
+  amount    Float
+  // Budget period in "YYYY-MM" format, e.g. "2026-12"
+  period    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+
+  // One budget per user per period
+  @@unique([userId, period])
 }

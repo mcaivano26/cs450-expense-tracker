@@ -37,3 +37,20 @@ export interface FieldIssue {
   field: string;
   message: string;
 }
+
+/**
+ * F26B-8: GET /api/budget/summary?month=YYYY-MM.
+ * With no budget for the month there is no remaining balance at all (AC 4), so nothing can show it as $0.
+ */
+export type BudgetSummary =
+  | {
+      month: string;
+      budgetSet: true;
+      budget: number;
+      spent: number;
+      /** budget minus spent; negative when over budget */
+      remaining: number;
+      percentUsed: number;
+      overBudget: boolean;
+    }
+  | { month: string; budgetSet: false; spent: number; message: string };
