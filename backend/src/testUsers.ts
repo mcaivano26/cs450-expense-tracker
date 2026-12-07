@@ -25,9 +25,10 @@ export async function createTestUser(prisma: PrismaClient, domain: string, label
   return { ...user, authorization: bearerFor(user) };
 }
 
-/** Deletes every user with an email ending in `@<domain>`, and their transactions first (the foreign key requires it). */
+/** Deletes every user with an email ending in `@<domain>`, and their transactions and budgets first (the foreign keys require it). */
 export async function deleteTestUsers(prisma: PrismaClient, domain: string): Promise<void> {
   const where = { email: { endsWith: `@${domain}` } };
   await prisma.transaction.deleteMany({ where: { user: where } });
+  await prisma.budget.deleteMany({ where: { user: where } });
   await prisma.user.deleteMany({ where });
 }
