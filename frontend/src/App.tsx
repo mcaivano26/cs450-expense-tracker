@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions } from './api/client.ts';
+import { deleteTransaction, fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions } from './api/client.ts';
 import type { MonthlySummary, Summary, Transaction } from './types/api.ts';
 import AddTransactionForm from './components/AddTransactionForm.tsx';
 import EditTransactionForm from './components/EditTransactionForm.tsx';
@@ -20,6 +20,9 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  // F26B-43: the transaction waiting for "Yes, delete", and the message if deleting failed.
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   // F26B-10: '' means "All categories".
   const [categories, setCategories] = useState<string[]>([]);
   const [category, setCategory] = useState(ALL_CATEGORIES);
@@ -73,6 +76,15 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     }
+  }
+
+  /** F26B-43: deletes after the user confirms, then reloads the list and every total without it. */
+  async function confirmDelete(id: string) {
+    const problem = await deleteTransaction(id);
+    setConfirmingDeleteId(null);
+    setDeleteError(problem);
+    // Reload even after a 404: the transaction is gone either way, so the list should stop showing it.
+    await refreshAfterSave();
   }
 
   /** F26B-10: picking a category reloads only the list. The summary cards keep showing all transactions. */
@@ -156,6 +168,7 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
       <div style={{ background: '#fff', borderRadius: '12px', padding: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
         {editingTransaction && <EditTransactionForm key={editingTransaction.id} transaction={editingTransaction} onSaved={refreshAfterSave} onCancel={() => setEditingTransaction(null)} />}
         <CategoryFilter categories={categories} value={category} onChange={changeCategory} />
+        {deleteError && <p role="alert" style={{ color: '#991b1b' }}>{deleteError}</p>}
         {transactions.length === 0 && category === ALL_CATEGORIES && <p style={{ color: '#6b7280' }}>No transactions yet.</p>}
         {transactions.length === 0 && category !== ALL_CATEGORIES && (
           <p style={{ color: '#6b7280' }}>
@@ -177,7 +190,18 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
               <div style={{ color: tx.type === 'expense' ? '#dc2626' : '#16a34a', fontWeight: 700 }}>
                 {tx.type === 'expense' ? '-' : '+'}${tx.amount.toFixed(2)}
               </div>
-              <button type="button" onClick={() => setEditingTransaction(tx)} style={{ background: '#fff', color: '#2563eb', border: '1px solid #93c5fd', borderRadius: 6, padding: '0.35rem 0.65rem', cursor: 'pointer' }}>Edit</button>
+              {confirmingDeleteId === tx.id ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{ color: '#991b1b', fontSize: '0.9rem' }}>Delete this transaction?</span>
+                  <button type="button" onClick={() => confirmDelete(tx.id)} style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 6, padding: '0.35rem 0.65rem', cursor: 'pointer' }}>Yes, delete</button>
+                  <button type="button" onClick={() => setConfirmingDeleteId(null)} style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: 6, padding: '0.35rem 0.65rem', cursor: 'pointer' }}>Cancel</button>
+                </span>
+              ) : (
+                <>
+                  <button type="button" onClick={() => setEditingTransaction(tx)} style={{ background: '#fff', color: '#2563eb', border: '1px solid #93c5fd', borderRadius: 6, padding: '0.35rem 0.65rem', cursor: 'pointer' }}>Edit</button>
+                  <button type="button" aria-label={`Delete ${tx.title}`} onClick={() => { setDeleteError(null); setConfirmingDeleteId(tx.id); }} style={{ background: '#fff', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: 6, padding: '0.35rem 0.65rem', cursor: 'pointer' }}>Delete</button>
+                </>
+              )}
             </div>
           </div>
         ))}
