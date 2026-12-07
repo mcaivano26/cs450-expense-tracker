@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createTransaction, fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions, login, register, updateTransaction } from './api/client.ts';
+import { createTransaction, deleteTransaction, fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions, login, register, updateTransaction } from './api/client.ts';
 import { clearSession, getSession, saveSession, SESSION_EXPIRED_EVENT } from './auth/session.ts';
 
 const fetchMock = vi.fn();
@@ -224,5 +224,32 @@ describe('register', () => {
       ok: false,
       issues: [{ field: '', message: 'An account with this email already exists' }]
     });
+  });
+});
+
+// F26B-43
+describe('deleteTransaction', () => {
+  test('sends DELETE with the token and returns null on 204', async () => {
+    saveSession({ token: 'abc.def.ghi', email: 'sharon@example.com' });
+    mockFetch(new Response(null, { status: 204 }));
+
+    await expect(deleteTransaction('tx-1')).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith('/api/transactions/tx-1', {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer abc.def.ghi' }
+    });
+  });
+
+  test('returns a clear message for 404', async () => {
+    mockFetch(new Response(JSON.stringify({ error: 'Transaction not found' }), { status: 404 }));
+    await expect(deleteTransaction('missing')).resolves.toBe('This transaction no longer exists.');
+  });
+
+  test('a 401 signs the user out', async () => {
+    saveSession({ token: 'expired.token', email: 'sharon@example.com' });
+    mockFetch(new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401 }));
+
+    await deleteTransaction('tx-1');
+    expect(getSession()).toBeNull();
   });
 });

@@ -195,6 +195,28 @@ app.put('/api/transactions/:id', requireAuth, rejectOwnerFields, validateBody(up
   }
 });
 
+// F26B-43: delete a transaction. Only the logged-in user's own transaction can be deleted.
+app.delete('/api/transactions/:id', requireAuth, async (req, res) => {
+  try {
+    const userId = getAuthUserId(res);
+    // userId is in the filter, so another user's transaction deletes nothing and gets the same 404
+    // as an id that does not exist (ids can't be probed).
+    const result = await prisma.transaction.deleteMany({
+      where: { id: String(req.params.id), userId }
+    });
+
+    if (result.count === 0) {
+      res.status(404).json({ error: 'Transaction not found' });
+      return;
+    }
+
+    res.status(204).end();
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not delete transaction' });
+  }
+});
+
 // F26B-24 (AC 1): save the budget for a period. Saving again for the same period replaces the amount.
 // PUT /api/budget  body: { "amount": 500, "period": "2026-12" }
 app.put('/api/budget', requireAuth, rejectOwnerFields, validateBody(setBudgetSchema), async (req, res) => {

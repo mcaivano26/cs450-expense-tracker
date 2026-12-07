@@ -1,11 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import App from './App.tsx';
-import { fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions } from './api/client.ts';
+import { deleteTransaction, fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions } from './api/client.ts';
 import { currentMonth, shiftMonth } from './utils/month.ts';
 
 vi.mock('./api/client.ts', () => ({
   createTransaction: vi.fn(),
+  // F26B-43
+  deleteTransaction: vi.fn(),
   // F26B-8: the budget panel. By default no budget is set for the month.
   fetchBudgetSummary: vi.fn(async (month: string) => ({ month, budgetSet: false, spent: 0, message: 'No budget set for this period' })),
   saveBudget: vi.fn(),
@@ -182,5 +184,63 @@ describe('App monthly summary cards', () => {
     expect(await screen.findByText('No transactions in January 2025.')).toBeTruthy();
     // All three monthly cards show $0.00 (the all-time cards are $0.00 too in this test).
     expect(screen.getAllByText('$0.00').length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// F26B-43: delete a transaction.
+describe('App delete transaction', () => {
+  const deleteTransactionMock = vi.mocked(deleteTransaction);
+  const coffee = { id: '1', title: 'Coffee', amount: 4.5, category: 'Food', type: 'expense' as const, date: '2026-11-14T12:00:00Z' };
+  const rent = { id: '2', title: 'Rent', amount: 300, category: 'Housing', type: 'expense' as const, date: '2026-11-01T12:00:00Z' };
+
+  afterEach(() => {
+    deleteTransactionMock.mockReset();
+  });
+
+  async function renderWithTwo() {
+    fetchSummaryMock.mockResolvedValueOnce({ totalIncome: 0, totalExpenses: 304.5, net: -304.5 });
+    fetchTransactionsMock.mockResolvedValueOnce([coffee, rent]);
+    render(<App />);
+    await screen.findByText('Coffee');
+  }
+
+  test('Delete asks for confirmation first, and Cancel deletes nothing', async () => {
+    await renderWithTwo();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Coffee' }));
+    expect(screen.getByText('Delete this transaction?')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Delete this transaction?')).toBeNull();
+    expect(deleteTransactionMock).not.toHaveBeenCalled();
+  });
+
+  test('confirming deletes it and reloads the list and totals without it', async () => {
+    await renderWithTwo();
+    deleteTransactionMock.mockResolvedValueOnce(null);
+    // After the delete, the API returns the list and totals without Coffee.
+    fetchSummaryMock.mockResolvedValueOnce({ totalIncome: 0, totalExpenses: 300, net: -300 });
+    fetchTransactionsMock.mockResolvedValueOnce([rent]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Coffee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+    await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull());
+    expect(deleteTransactionMock).toHaveBeenCalledWith('1');
+    expect(screen.getByText('Rent')).toBeTruthy();
+    expect(screen.getByText('$300.00')).toBeTruthy();
+  });
+
+  test('a transaction that no longer exists shows a message and the list is reloaded', async () => {
+    await renderWithTwo();
+    deleteTransactionMock.mockResolvedValueOnce('This transaction no longer exists.');
+    fetchSummaryMock.mockResolvedValueOnce({ totalIncome: 0, totalExpenses: 300, net: -300 });
+    fetchTransactionsMock.mockResolvedValueOnce([rent]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Coffee' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('This transaction no longer exists.');
+    await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull());
   });
 });

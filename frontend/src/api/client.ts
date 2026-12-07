@@ -88,6 +88,18 @@ export async function updateTransaction(id: string, input: NewTransaction): Prom
   if (response.status === 404) return [{ field: '', message: 'This transaction no longer exists.' }];
   return [{ field: '', message: 'Something went wrong saving. Is the backend running?' }];
 }
+/** F26B-43: deletes a transaction. Returns null on success, or a message to show. */
+export async function deleteTransaction(id: string): Promise<string | null> {
+  const response = await fetch(`/api/transactions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: authHeaders()
+  });
+  if (response.status === 204) return null;
+  handleUnauthorized(response);
+  if (response.status === 404) return 'This transaction no longer exists.';
+  return 'Something went wrong deleting. Is the backend running?';
+}
+
 /** Login page: the result of signing in or registering. */
 export type AuthResult = { ok: true; token?: string } | { ok: false; issues: FieldIssue[] };
 
