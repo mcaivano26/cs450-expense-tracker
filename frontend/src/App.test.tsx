@@ -6,6 +6,9 @@ import { currentMonth, shiftMonth } from './utils/month.ts';
 
 vi.mock('./api/client.ts', () => ({
   createTransaction: vi.fn(),
+  // F26B-8: the budget panel. By default no budget is set for the month.
+  fetchBudgetSummary: vi.fn(async (month: string) => ({ month, budgetSet: false, spent: 0, message: 'No budget set for this period' })),
+  saveBudget: vi.fn(),
   fetchCategories: vi.fn(),
   fetchMonthlySummary: vi.fn(),
   fetchSummary: vi.fn(),
