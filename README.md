@@ -168,7 +168,7 @@ Full diagrams and decisions: [docs/architecture.md](docs/architecture.md)
 - **Flow:** User → browser → React frontend (dashboard + Add a transaction form) → REST / JSON → Express backend → Prisma → PostgreSQL in Docker.
 - **Validation:** `POST` requests go through a reusable Zod `validateBody` middleware; bad input returns `400` with field errors that the form shows under each field.
 - **Schema (Sprint 1):** `User` has many `Transaction`s. Income and expenses share one `Transaction` table with a `type` field, so totals and net balance are simple queries.
-- **Next:** `Category` and `Budget` tables, Login with JWT, edit and filter transactions.
+- **Login (Sprints 3 and 4):** every data route needs a JWT and only returns the logged-in user's data. Request flow, `JWT_SECRET` setup and the full list of protected routes: [docs/architecture.md, section 2c](docs/architecture.md#2c-sprints-3-and-4-login-with-jwt-and-per-user-data-f26b-55-f26b-56-f26b-64).
 - **Workflow:** every branch and PR title starts with its Jira key (F26B-xx).
 
 
@@ -204,16 +204,17 @@ the output of `openssl rand -hex 32`. Then apply the new migration from inside `
 - Emails are trimmed and lowercased, so `Ann@Example.com` and `ann@example.com` are one account.
 - Passwords are stored only as bcrypt hashes (cost 10) and never returned by the API.
 - Tokens are HS256 JWTs: `sub` is the user id, plus `email`; they expire after one hour.
-- Tests: `backend/src/auth.test.ts`.
+- Tests: `backend/src/routes/auth.test.ts`.
 
 ### Protected routes
 
-`GET/POST /api/transactions`, `PUT /api/transactions/:id` and `GET /api/summary` need the header
+Every route except `GET /api/health`, `POST /api/auth/register` and `POST /api/auth/login` needs the header
 `Authorization: Bearer <token>`; without a valid token they return `401 Authentication required`.
+Full list, request flow and setup: [docs/architecture.md, section 2c](docs/architecture.md#2c-sprints-3-and-4-login-with-jwt-and-per-user-data-f26b-55-f26b-56-f26b-64).
 
 - Every list, create, edit and summary uses the user id inside the token, never one sent by the client.
   A body with `userId` (or `user`) is rejected with `400`.
-- Editing another user's transaction returns `404 Transaction not found`, the same as an id that does not exist.
+- Editing or deleting another user's transaction returns `404 Transaction not found`, the same as an id that does not exist.
 - `GET /api/health` stays public and returns only status fields. The old `/api/test` route, which listed
   every user, was removed.
 - The seeded sample data belongs to the demo user, which has no password, so it no longer shows up through the API.
