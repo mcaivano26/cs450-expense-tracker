@@ -243,6 +243,25 @@ npm --prefix backend run generate:data -- 50000 7 # 50,000 transactions, seed 7
 
 Output goes to `backend/data/transactions.json` and `backend/data/transactions.csv` (git-ignored).
 
+### Load the generated file into your account (F26B-49)
+
+`POST /api/transactions/import` saves every row of `transactions.json` into the account you are logged in as,
+so the sample data shows up in the app. Run these from `backend` with the backend running:
+
+```bash
+npm run generate:data
+curl -s -X POST localhost:4002/api/auth/register -H 'Content-Type: application/json' -d '{"name":"Demo","email":"demo-import@example.com","password":"password123"}'
+TOKEN=$(curl -s -X POST localhost:4002/api/auth/login -H 'Content-Type: application/json' -d '{"email":"demo-import@example.com","password":"password123"}' | sed -E 's/.*"token":"([^"]+)".*/\1/')
+curl -s -X POST localhost:4002/api/transactions/import -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data @data/transactions.json
+```
+
+The last command prints `{"imported":1000}`. Sign in to the app as `demo-import@example.com` / `password123` to see them.
+
+- Needs a login token like the other transaction routes (`401` without one).
+- Every row is checked first. If any row is wrong, nothing is saved and the `400` says which row (`1.amount` is the second row).
+- A row can't set `userId`; at most 2,000 rows per import. Running it twice adds the rows twice.
+- Tests: `backend/src/importTransactions.test.ts`.
+
 ## CI/CD Setup
 
 Every pull request into `main` runs `.github/workflows/ci.yml` on GitHub Actions. Merge only when both jobs are green.
