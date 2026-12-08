@@ -15,13 +15,15 @@ import { buildHealthResponse, type HealthResponse } from './types/health.js';
 import { createAuthRouter } from './routes/auth.js';
 import { setBudgetSchema, type SetBudgetInput } from './schemas/budget.js';
 import { compareBudget } from './budget.js';
+import { importTransactionsSchema, type ImportTransactionsInput } from './schemas/importTransactions.js';
 
 export const prisma = new PrismaClient();
 
 export const app = express();
 
 app.use(cors());
-app.use(express.json());
+// 1mb (the default is 100kb) so a 1,000-row generated file fits in one import (F26B-49).
+app.use(express.json({ limit: '1mb' }));
 app.use(createAuthRouter(prisma));
 
 app.use('/api/auth', createAuthRouter(prisma));
@@ -192,6 +194,30 @@ app.put('/api/transactions/:id', requireAuth, rejectOwnerFields, validateBody(up
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Could not update transaction' });
+  }
+});
+
+// F26B-49: load a generated JSON file (npm run generate:data) into the logged-in user's account.
+app.post('/api/transactions/import', requireAuth, validateBody(importTransactionsSchema), async (req, res) => {
+  const rows = req.body as ImportTransactionsInput;
+  try {
+    const userId = getAuthUserId(res);
+    const result = await prisma.transaction.createMany({
+      data: rows.map((row) => ({
+        userId,
+        title: row.title,
+        amount: row.amount,
+        category: row.category,
+        type: row.type,
+        // Noon UTC keeps the same day in every time zone, like transactions added in the app.
+        date: new Date(`${row.date}T12:00:00Z`),
+        description: row.description ?? null
+      }))
+    });
+    res.status(201).json({ imported: result.count });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not import transactions' });
   }
 });
 
