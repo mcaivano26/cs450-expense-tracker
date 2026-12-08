@@ -10,6 +10,7 @@ import {
 import { validateBody } from './middleware/validateBody.js';
 import { AUTH_REQUIRED, getAuthUserId, rejectOwnerFields, requireAuth } from './middleware/requireAuth.js';
 import { transactionListQuerySchema } from './schemas/transactionQuery.js';
+import { findDuplicateTransaction } from './duplicates.js';
 import { currentMonth, monthlySummaryQuerySchema, monthRange } from './schemas/monthQuery.js';
 import { buildHealthResponse, type HealthResponse } from './types/health.js';
 import { createAuthRouter } from './routes/auth.js';
@@ -133,6 +134,19 @@ app.post('/api/transactions', requireAuth, rejectOwnerFields, validateBody(creat
   const { title, amount, category, type, date, description } = req.body as CreateTransactionInput;
   try {
     const userId = getAuthUserId(res);
+    const when = date ? new Date(date) : new Date();
+
+    // F26B-57: with ?checkDuplicate=true, look for the same transaction on the same day first (title ignoring
+    // capitals, amount, category and type). If there is one, answer 409 with it so the app can ask the user
+    // whether to keep it. The app sends the request again without the flag when the user chooses to keep it.
+    if (req.query.checkDuplicate === 'true') {
+      const duplicate = await findDuplicateTransaction(prisma, { userId, title, amount, category, type, date: when });
+      if (duplicate) {
+        res.status(409).json({ error: 'Possible duplicate transaction', duplicate });
+        return;
+      }
+    }
+
     const created = await prisma.transaction.create({
       data: {
         userId,
@@ -140,7 +154,7 @@ app.post('/api/transactions', requireAuth, rejectOwnerFields, validateBody(creat
         amount,
         category,
         type,
-        date: date ? new Date(date) : new Date(),
+        date: when,
         description: description || null
       }
     });
