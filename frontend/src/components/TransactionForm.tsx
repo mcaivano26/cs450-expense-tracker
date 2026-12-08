@@ -16,6 +16,8 @@ export interface TransactionFormProps {
   heading: string;
   submitLabel: (type: TransactionType) => string;
   onSubmit: (values: NewTransaction) => Promise<FieldIssue[] | null>;
+  /** F26B-57: saves after the user chooses "Keep it" on a duplicate warning. Without it, no warning is offered. */
+  onSubmitAnyway?: (values: NewTransaction) => Promise<FieldIssue[] | null>;
   onSuccess: (values: NewTransaction) => void;
   initialValues?: NewTransaction;
   onCancel?: () => void;
@@ -25,7 +27,7 @@ export interface TransactionFormProps {
 }
 
 /** Shared fields, validation feedback, and save flow for creating and editing transactions. */
-export default function TransactionForm({ heading, submitLabel, onSubmit, onSuccess, initialValues, onCancel, resetAfterSave = false, successMessage, formStyle }: TransactionFormProps) {
+export default function TransactionForm({ heading, submitLabel, onSubmit, onSubmitAnyway, onSuccess, initialValues, onCancel, resetAfterSave = false, successMessage, formStyle }: TransactionFormProps) {
   const defaults = initialValues ?? { type: 'expense' as const, title: '', amount: undefined, category: CATEGORIES.expense[0], date: today(), description: '' };
   const [type, setType] = useState<TransactionType>(defaults.type);
   const [title, setTitle] = useState(defaults.title);
@@ -36,6 +38,8 @@ export default function TransactionForm({ heading, submitLabel, onSubmit, onSucc
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState('');
+  // F26B-57: a possible duplicate waiting for the user to choose "Keep it" or "Don't add".
+  const [duplicate, setDuplicate] = useState<{ message: string; values: NewTransaction } | null>(null);
 
   const errorFor = (field: string) => issues.find((issue) => issue.field === field)?.message;
   const categories = CATEGORIES[type].includes(category) ? CATEGORIES[type] : [category, ...CATEGORIES[type]];
@@ -55,22 +59,57 @@ export default function TransactionForm({ heading, submitLabel, onSubmit, onSucc
     event.preventDefault();
     setSaving(true);
     setSavedMessage('');
+    setDuplicate(null);
     const values: NewTransaction = { type, title, amount: amount === '' ? undefined : Number(amount), category, date, description };
     const result = await onSubmit(values);
     setSaving(false);
+    const duplicateIssue = result?.find((issue) => issue.field === 'duplicate');
+    if (duplicateIssue && onSubmitAnyway) {
+      // F26B-57: nothing was saved yet. Ask the user before saving it.
+      setIssues([]);
+      setDuplicate({ message: duplicateIssue.message, values });
+      return;
+    }
     if (result) {
       setIssues(result);
       return;
     }
+    finishSave(values);
+  }
+
+  function clearFields() {
+    setTitle('');
+    setAmount('');
+    setDescription('');
+    setDate(today());
+  }
+
+  function finishSave(values: NewTransaction) {
     setIssues([]);
-    if (resetAfterSave) {
-      setTitle('');
-      setAmount('');
-      setDescription('');
-      setDate(today());
-    }
-    if (successMessage) setSavedMessage(successMessage(type));
+    if (resetAfterSave) clearFields();
+    if (successMessage) setSavedMessage(successMessage(values.type));
     onSuccess(values);
+  }
+
+  /** F26B-57: "Keep it" saves the transaction anyway. */
+  async function keepDuplicate() {
+    if (duplicate === null || onSubmitAnyway === undefined) return;
+    setSaving(true);
+    const result = await onSubmitAnyway(duplicate.values);
+    setSaving(false);
+    setDuplicate(null);
+    if (result) {
+      setIssues(result);
+      return;
+    }
+    finishSave(duplicate.values);
+  }
+
+  /** F26B-57: "Don't add" drops it: nothing is saved and the form is cleared. */
+  function discardDuplicate() {
+    setDuplicate(null);
+    clearFields();
+    setSavedMessage('Not added.');
   }
 
   return (
@@ -91,6 +130,15 @@ export default function TransactionForm({ heading, submitLabel, onSubmit, onSucc
       </div>
       <div style={{ marginTop: '1rem' }}><label style={label} htmlFor="transaction-description">Note (optional)</label><input id="transaction-description" style={input} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Any extra details" />{errorFor('description') && <div style={error}>{errorFor('description')}</div>}</div>
       {errorFor('') && <div style={{ ...error, marginTop: '1rem' }}>{errorFor('')}</div>}
+      {duplicate && (
+        <div role="alert" style={{ marginTop: '1rem', padding: '0.75rem 1rem', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 8 }}>
+          <strong>Possible duplicate.</strong> {duplicate.message} Do you want to keep it?
+          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
+            <button type="button" disabled={saving} onClick={keepDuplicate} style={{ background: '#b45309', color: '#fff', border: 0, borderRadius: 8, padding: '0.45rem 1rem', cursor: 'pointer' }}>Keep it</button>
+            <button type="button" disabled={saving} onClick={discardDuplicate} style={{ background: '#fff', color: '#334155', border: '1px solid #94a3b8', borderRadius: 8, padding: '0.45rem 1rem', cursor: 'pointer' }}>Don&apos;t add</button>
+          </div>
+        </div>
+      )}
       <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         <button type="submit" disabled={saving} style={{ background: accent, color: '#fff', border: 0, borderRadius: 8, padding: '0.6rem 1.2rem', cursor: 'pointer' }}>{saving ? 'Saving...' : submitLabel(type)}</button>
         {onCancel && <button type="button" disabled={saving} onClick={onCancel} style={{ background: '#fff', color: '#334155', border: '1px solid #94a3b8', borderRadius: 8, padding: '0.6rem 1.2rem', cursor: 'pointer' }}>Cancel</button>}

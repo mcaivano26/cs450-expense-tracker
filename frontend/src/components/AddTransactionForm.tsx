@@ -11,7 +11,9 @@ export default function AddTransactionForm({ onSaved }: Props) {
     <TransactionForm
       heading="Add a transaction"
       submitLabel={(type) => `Add ${type}`}
-      onSubmit={createTransaction}
+      // F26B-57: ask the server to check for a duplicate first; "Keep it" sends it again without the check.
+      onSubmit={(values) => createTransaction(values, { checkDuplicate: true })}
+      onSubmitAnyway={(values) => createTransaction(values)}
       onSuccess={onSaved}
       resetAfterSave
       successMessage={(type) => `${type === 'expense' ? 'Expense' : 'Income'} saved ✓`}
