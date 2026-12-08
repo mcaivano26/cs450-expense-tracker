@@ -44,9 +44,14 @@ export function fetchMonthlySummary(month: string): Promise<MonthlySummary> {
   return getJson<MonthlySummary>(`/api/summary/monthly?${new URLSearchParams({ month })}`);
 }
 
-/** Saves an expense or income. Returns null on success, or the list of field problems. */
-export async function createTransaction(input: NewTransaction): Promise<FieldIssue[] | null> {
-  const response = await fetch('/api/transactions', {
+/**
+ * Saves an expense or income. Returns null on success, or the list of field problems.
+ * F26B-57: with { checkDuplicate: true } the server first looks for the same transaction on the same day;
+ * if it finds one, nothing is saved and the result is one issue with field 'duplicate' describing it.
+ */
+export async function createTransaction(input: NewTransaction, options: { checkDuplicate?: boolean } = {}): Promise<FieldIssue[] | null> {
+  const url = options.checkDuplicate ? '/api/transactions?checkDuplicate=true' : '/api/transactions';
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({
@@ -58,6 +63,14 @@ export async function createTransaction(input: NewTransaction): Promise<FieldIss
   });
   if (response.ok) return null;
   handleUnauthorized(response);
+  if (response.status === 409) {
+    const body = await response.json();
+    const existing = body.duplicate as Transaction | undefined;
+    const message = existing
+      ? `This looks like a duplicate of "${existing.title}" ($${existing.amount.toFixed(2)}) on ${new Date(existing.date).toLocaleDateString(undefined, { timeZone: 'UTC' })}.`
+      : 'This looks like a duplicate of a transaction you already have.';
+    return [{ field: 'duplicate', message }];
+  }
   if (response.status === 400) {
     const body = await response.json();
     return body.issues ?? [{ field: '', message: body.error ?? 'Validation failed' }];
