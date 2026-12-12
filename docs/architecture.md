@@ -227,7 +227,7 @@ so the app cannot run with a blank or default key. `.env` files are git-ignored;
 | --- | --- | --- |
 | `GET /api/health` | No | Status only, no user data |
 | `POST /api/auth/register`, `POST /api/auth/login` | No | Create an account, get a token |
-| `GET /api/transactions` (`?category=`) | Yes | Only your transactions |
+| `GET /api/transactions` (`?category=`, `?type=`, `?from=`, `?to=`) | Yes | Only your transactions |
 | `GET /api/categories` | Yes | Only categories you have used |
 | `GET /api/summary` | Yes | Totals of your transactions only |
 | `GET /api/summary/monthly?month=YYYY-MM` | Yes | Your totals for that month |
@@ -380,7 +380,7 @@ What changes from current to target:
 | F26B-73 Generate sample data | `npm run generate:data` writes repeatable JSON/CSV | Sprint 2 |
 | F26B-72 API tests | Vitest + Supertest, `app.ts` / `index.ts` split | Sprint 2 |
 | F26B-10 Filter by category | `GET /api/transactions?category=` and `GET /api/categories` (category is still a text field) | Sprint 3 |
-| F26B-42 Filter by date | `date` column, filter with query params | Next |
+| F26B-42 Filter by date and type | `GET /api/transactions?type=expense\|income&from=YYYY-MM-DD&to=YYYY-MM-DD` (both days included, UTC) + type/date controls above the list | Sprint 4 |
 | F26B-7 View monthly summary | `GET /api/summary/monthly?month=YYYY-MM` + monthly cards | Sprint 3 |
 | F26B-8 View budget | `Budget` table + `PUT /api/budget` + `GET /api/budget/summary` + BudgetPanel | Sprint 4 |
 | F26B-55 / F26B-59 Register and sign in with JWT | `/api/auth/register`, `/api/auth/login`, bcrypt, login page | Sprint 3 |

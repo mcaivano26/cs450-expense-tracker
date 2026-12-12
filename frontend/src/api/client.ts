@@ -24,10 +24,25 @@ async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** F26B-10: pass a category to get only that category's transactions; leave it out (or '') for all. */
-export function fetchTransactions(category?: string): Promise<Transaction[]> {
-  const query = category ? `?${new URLSearchParams({ category })}` : '';
-  return getJson<Transaction[]>(`/api/transactions${query}`);
+/** F26B-42: extra list filters. '' or a missing value means "no filter". Dates are YYYY-MM-DD, both days included. */
+export interface TransactionFilters {
+  type?: '' | 'expense' | 'income';
+  from?: string;
+  to?: string;
+}
+
+/**
+ * F26B-10: pass a category to get only that category's transactions; leave it out (or '') for all.
+ * F26B-42: optional type and date range. Only the filters that are set go into the query string.
+ */
+export function fetchTransactions(category?: string, filters: TransactionFilters = {}): Promise<Transaction[]> {
+  const params = new URLSearchParams();
+  if (category) params.set('category', category);
+  if (filters.type) params.set('type', filters.type);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  const query = params.toString();
+  return getJson<Transaction[]>(`/api/transactions${query ? `?${query}` : ''}`);
 }
 
 /** F26B-10: the categories the user has used, for the filter dropdown. */

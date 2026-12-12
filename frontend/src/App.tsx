@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { deleteTransaction, fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions } from './api/client.ts';
+import { deleteTransaction, fetchCategories, fetchMonthlySummary, fetchSummary, fetchTransactions, type TransactionFilters } from './api/client.ts';
 import type { MonthlySummary, Summary, Transaction } from './types/api.ts';
 import AddTransactionForm from './components/AddTransactionForm.tsx';
 import EditTransactionForm from './components/EditTransactionForm.tsx';
 import CategoryFilter, { ALL_CATEGORIES } from './components/CategoryFilter.tsx';
+import DateTypeFilter, { hasFilters, NO_FILTERS, rangeError } from './components/DateTypeFilter.tsx';
 import MonthlySummaryCards from './components/MonthlySummaryCards.tsx';
 import BudgetPanel from './components/BudgetPanel.tsx';
 import { currentMonth, shiftMonth } from './utils/month.ts';
@@ -12,6 +13,15 @@ interface AppProps {
   /** Login page: who is signed in, shown in the header. */
   userEmail?: string;
   onLogOut?: () => void;
+}
+
+/**
+ * Loads the list with the category plus F26B-42's type and dates. Only filters that are set are sent,
+ * and an unfinished range (From after To) is left out until it is fixed, so the list never errors.
+ */
+function loadList(category: string, filters: TransactionFilters): Promise<Transaction[]> {
+  const usable: TransactionFilters = rangeError(filters) ? { type: filters.type } : filters;
+  return hasFilters(usable) ? fetchTransactions(category, usable) : fetchTransactions(category);
 }
 
 export default function App({ userEmail, onLogOut }: AppProps = {}) {
@@ -26,6 +36,8 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
   // F26B-10: '' means "All categories".
   const [categories, setCategories] = useState<string[]>([]);
   const [category, setCategory] = useState(ALL_CATEGORIES);
+  // F26B-42: type and date range filters. '' means no filter.
+  const [filters, setFilters] = useState<Required<TransactionFilters>>(NO_FILTERS);
   // F26B-7: the month shown in the monthly cards, as "YYYY-MM". Starts on this month.
   const [month, setMonth] = useState(currentMonth);
   const [monthlySummary, setMonthlySummary] = useState<MonthlySummary | null>(null);
@@ -37,7 +49,7 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
     setError(null);
     try {
       const [txns, sum, cats, monthly] = await Promise.all([
-        fetchTransactions(category),
+        loadList(category, filters),
         fetchSummary(),
         fetchCategories(),
         fetchMonthlySummary(month)
@@ -62,7 +74,7 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
     try {
       // F26B-7: the monthly cards are reloaded too, so a new transaction shows up in this month's totals.
       const [txns, sum, cats, monthly] = await Promise.all([
-        fetchTransactions(category),
+        loadList(category, filters),
         fetchSummary(),
         fetchCategories(),
         fetchMonthlySummary(month)
@@ -91,7 +103,30 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
   async function changeCategory(next: string) {
     setCategory(next);
     try {
-      setTransactions(await fetchTransactions(next));
+      setTransactions(await loadList(next, filters));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+    }
+  }
+
+  /** F26B-42: changing the type or dates reloads only the list, like the category filter. */
+  async function changeFilters(next: Required<TransactionFilters>) {
+    setFilters(next);
+    // Wait for a valid range before asking the API; the filter shows the problem meanwhile.
+    if (rangeError(next)) return;
+    try {
+      setTransactions(await loadList(category, next));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+    }
+  }
+
+  /** F26B-42: "Show all" clears the category, the type and the dates. */
+  async function clearAllFilters() {
+    setCategory(ALL_CATEGORIES);
+    setFilters(NO_FILTERS);
+    try {
+      setTransactions(await loadList(ALL_CATEGORIES, NO_FILTERS));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     }
@@ -168,12 +203,21 @@ export default function App({ userEmail, onLogOut }: AppProps = {}) {
       <div style={{ background: '#fff', borderRadius: '12px', padding: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
         {editingTransaction && <EditTransactionForm key={editingTransaction.id} transaction={editingTransaction} onSaved={refreshAfterSave} onCancel={() => setEditingTransaction(null)} />}
         <CategoryFilter categories={categories} value={category} onChange={changeCategory} />
+        <DateTypeFilter value={filters} onChange={changeFilters} />
         {deleteError && <p role="alert" style={{ color: '#991b1b' }}>{deleteError}</p>}
-        {transactions.length === 0 && category === ALL_CATEGORIES && <p style={{ color: '#6b7280' }}>No transactions yet.</p>}
-        {transactions.length === 0 && category !== ALL_CATEGORIES && (
+        {transactions.length === 0 && category === ALL_CATEGORIES && !hasFilters(filters) && <p style={{ color: '#6b7280' }}>No transactions yet.</p>}
+        {transactions.length === 0 && category !== ALL_CATEGORIES && !hasFilters(filters) && (
           <p style={{ color: '#6b7280' }}>
             No transactions in "{category}".{' '}
             <button type="button" onClick={() => changeCategory(ALL_CATEGORIES)}>
+              Show all
+            </button>
+          </p>
+        )}
+        {transactions.length === 0 && hasFilters(filters) && !rangeError(filters) && (
+          <p style={{ color: '#6b7280' }}>
+            No transactions match these filters.{' '}
+            <button type="button" onClick={clearAllFilters}>
               Show all
             </button>
           </p>
