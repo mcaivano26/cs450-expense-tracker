@@ -69,6 +69,10 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
+      # Vitest does not type-check, so run the TypeScript compiler too (the Docker build runs it as well).
+      - name: Type-check
+        run: npx tsc --noEmit
+
       - name: Create database tables
         run: npx prisma migrate deploy
 

@@ -57,12 +57,12 @@ export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
  * Builds the Prisma filter for the list. The owner always comes from the login token, never the query.
  * Dates are stored in UTC, so "to" includes that whole day: date < the start of the next day.
  */
-export function transactionListWhere(userId: string, query: TransactionListQuery): Prisma.TransactionWhereInput {
+export function transactionListWhere(userId: string, query: Partial<TransactionListQuery>): Prisma.TransactionWhereInput {
   const where: Prisma.TransactionWhereInput = { userId };
   if (query.category) where.category = query.category;
   if (query.type) where.type = query.type;
   if (query.from || query.to) {
-    const date: Prisma.DateTimeFilter = {};
+    const date: { gte?: Date; lt?: Date } = {};
     if (query.from) date.gte = new Date(`${query.from}T00:00:00.000Z`);
     if (query.to) {
       const nextDay = new Date(`${query.to}T00:00:00.000Z`);
