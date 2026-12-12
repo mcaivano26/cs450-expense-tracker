@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeMessages } from './messages.js';
 
 /**
  * F26B-24: rules for the JSON body of PUT /api/budget, e.g. { "amount": 500, "period": "2026-12" }
@@ -6,11 +7,11 @@ import { z } from 'zod';
  */
 export const setBudgetSchema = z.object({
   amount: z
-    .number({ required_error: 'Amount is required', invalid_type_error: 'Amount must be a number' })
+    .number(typeMessages('Amount is required', 'Amount must be a number'))
     .positive('Amount must be greater than 0')
     .max(1_000_000, 'Amount must be 1,000,000 or less'),
   period: z
-    .string({ required_error: 'Period is required', invalid_type_error: 'Period must be text' })
+    .string(typeMessages('Period is required', 'Period must be text'))
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Period must look like 2026-11 (year-month)')
 });
 

@@ -42,16 +42,13 @@ This application helps users monitor money movement across categories, understan
 Install the following before starting:
 
 - Git
-- Node.js 20 or later, which includes npm
+- Node.js 22.12 or later, which includes npm (Vitest 5 needs it; CI and the Docker images use Node 22)
 - Docker Desktop or Docker Engine with Docker Compose
 
-### Create your project copy
-
-1. Click **Fork** and create the fork in your own account or team organization. Forking creates your GitHub copy; it does not download the files to your computer.
-2. Clone your fork, replacing `YOUR-GITHUB-USERNAME` with the account or organization that owns your fork:
+### Get the code
 
 ```bash
-git clone https://github.com/YOUR-GITHUB-USERNAME/cs450-expense-tracker.git
+git clone https://github.com/mcaivano26/cs450-expense-tracker.git
 cd cs450-expense-tracker
 ```
 
@@ -64,13 +61,14 @@ on your machine instead, with only the database in Docker.
 Run these commands from the project root:
 
 ```bash
-cp backend/.env.example backend/.env
+cp .env.example .env                   # database settings + JWT_SECRET used by Docker Compose
+cp backend/.env.example backend/.env   # settings for the backend when it runs on your machine
 npm --prefix backend install
 npm --prefix frontend install
-docker compose up -d
+docker compose up -d db                # only the database
 cd backend
 npx prisma generate
-npx prisma migrate dev --name init
+npx prisma migrate dev
 cd ..
 ```
 
@@ -122,10 +120,11 @@ https://github.com/mcaivano26/cs450-expense-tracker
 ### Setup commands
 
 ```bash
+cp .env.example .env
 cp backend/.env.example backend/.env
 npm --prefix backend install
 npm --prefix frontend install
-docker compose up -d
+docker compose up -d db
 docker compose ps
 cd backend
 npx prisma generate
@@ -174,22 +173,81 @@ Full diagrams and decisions: [docs/architecture.md](docs/architecture.md)
 
 ## Run with Docker
 
-This starts all three containers: `db` (PostgreSQL 16), `api` (backend on port 4002)
-and `web` (frontend on port 5175). No other setup is needed: the `api` container waits
-for the database health check and applies the Prisma migrations when it starts.
+`docker compose up --build` starts three containers:
 
-1. `cp .env.example .env` (set `JWT_SECRET` to a long random string)
-2. `docker compose up --build`
-3. Access UI: http://localhost:5175 and create an account on the sign-in page
-4. Verify API: `curl http://localhost:4002/api/health`
-5. Shutdown: `docker compose down` (add `-v` to also delete the database volume)
+| Service | Image | Port on your machine | What it does |
+| --- | --- | --- | --- |
+| `db` | `postgres:16` | 5434 | PostgreSQL, data kept in the `postgres_data` volume |
+| `api` | `backend/Dockerfile` (multi-stage) | 4002 | Applies Prisma migrations, then starts the API as a non-root user |
+| `web` | `frontend/Dockerfile` (multi-stage) | 5175 | nginx serves the built React app and forwards `/api/*` to `api` |
+
+Start order is enforced by health checks: `api` waits until `db` accepts connections, and `web` waits until `api` answers `/api/health`.
+
+### Steps
+
+1. `cp .env.example .env`, then set `JWT_SECRET` to a long random value (`openssl rand -hex 32`)
+2. `docker compose up --build` (add `-d` to run in the background)
+3. Open http://localhost:5175 and create an account on the sign-in page
+4. Check it: `sh scripts/smoke-test.sh` (health, web proxy, 401 without a token, register/login, 429 rate limit)
+5. Optional sample data: see [Load the generated file into your account](#load-the-generated-file-into-your-account-f26b-49)
+6. Stop: `docker compose down` (add `-v` to also delete the database volume)
+
+### Configuration (`.env` in the project root)
+
+| Variable | Required | Used by | Meaning |
+| --- | --- | --- | --- |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | yes | `db`, `api` | Database credentials; Compose builds the API's `DATABASE_URL` from them (host `db`) |
+| `JWT_SECRET` | yes | `api` | Signing key for login tokens. Compose refuses to start without it |
+| `AUTH_RATE_LIMIT_MAX` | no (10) | `api` | Login/register attempts allowed per window, per client + email |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | no (900000) | `api` | Rate-limit window in milliseconds (15 minutes) |
+| `DATABASE_URL`, `PORT` | local only | backend on your machine | Ignored by Compose; used when you run `npm run dev` |
+
+`web` also reads `API_UPSTREAM` (set in `docker-compose.yml` to `http://api:4002`).
 
 ### Diagnostics & Verification Log
 
 | Component | Observed Behavior | Underlying Concept |
 |---|---|---|
-| Startup Order | `api` waits for `db` healthcheck | Process running != DB connection ready |
-| Network Bridge | `web` reaches `api:4002` | Docker Compose virtual network DNS |
+| Startup Order | `api` waits for `db` healthcheck; `web` waits for `api` healthcheck | Process running != service ready |
+| Network Bridge | `web` (nginx) reaches `api:4002` | Docker Compose virtual network DNS |
+| Image size | runtime stages contain no TypeScript, ESLint or Vitest | Multi-stage builds copy only what runs |
+
+## Testing
+
+The test suites use Vitest (backend: Vitest + Supertest; frontend: Vitest + Testing Library).
+
+```bash
+# Backend: the database tests need PostgreSQL
+docker compose up -d db
+cd backend
+npx prisma migrate deploy
+npm test          # unit, route and PostgreSQL tests
+npm run lint
+npm audit --omit=dev --audit-level=high
+
+# Frontend
+cd ../frontend
+npm test
+npm run lint
+npm run build     # type-check + bundle
+
+# Whole stack in containers
+cd ..
+docker compose up -d --build --wait
+sh scripts/smoke-test.sh
+docker compose down
+```
+
+Without a running database, the backend's PostgreSQL tests are skipped.
+What each MVP story is tested by, including the JWT boundaries: [docs/sprint4-acceptance.md](docs/sprint4-acceptance.md).
+
+## Security
+
+- Passwords: bcrypt hashes only; login failures always return the same `401`.
+- Every data route needs a JWT and only touches the token user's data ([details](docs/architecture.md#2c-sprints-3-and-4-login-with-jwt-and-per-user-data-f26b-55-f26b-56-f26b-64)).
+- Login and register are rate-limited (`429` with `Retry-After`).
+- Dependencies: `npm audit` is clean, and CI fails on any new high or critical advisory.
+- Sprint 4 write-up (what changed, how it was verified): [docs/sprint4-acceptance.md, section 4](docs/sprint4-acceptance.md#4-security-improvement-sprint-4).
 
 ## Authentication (register and login)
 
@@ -265,10 +323,16 @@ The last command prints `{"imported":1000}`. Sign in to the app as `demo-import@
 
 ## CI/CD Setup
 
-Every pull request into `main` runs `.github/workflows/ci.yml` on GitHub Actions. Merge only when both jobs are green.
+Every pull request into `main`, and every push to `main`, runs `.github/workflows/ci.yml` on GitHub Actions. Merge only when all jobs are green.
 
-- **Backend:** `npm ci`, `npm run lint` (ESLint), then `npm test` against a temporary PostgreSQL 16 database that exists only during the run.
-- **Frontend:** `npm ci`, then `npm run build` (type-check and build; no tests yet).
+- **Backend:** `npm ci`, `npm audit --omit=dev --audit-level=high`, `npm run lint`, then `npm test` against a temporary PostgreSQL 16 database that exists only during the run.
+- **Frontend:** `npm ci`, `npm audit --audit-level=high`, `npm run lint`, `npm test`, then `npm run build` (type-check and bundle).
+- **Docker:** builds both multi-stage images, starts the stack with `docker compose up --wait`, runs `scripts/smoke-test.sh`, then stops it.
 - Read-only access (`contents: read`), Node 22 (required by Vitest 5).
 
 **Reading a failed run:** on the PR, click **Details** next to the red X, open the failed job, and click the first red step. Fix that first error; later steps are skipped, not broken. Lint errors show `file line:column` and the rule name; test failures show the test name with `Expected` vs `Received`. Reproduce it locally with `npm run lint` or `npm test`, fix it, and push. CI reruns automatically.
+
+## Sprint 4 deliverables
+
+- Regression/acceptance summary, Bug Bash triage, security improvement and retrospective: [docs/sprint4-acceptance.md](docs/sprint4-acceptance.md)
+- Architecture, JWT flow and schema: [docs/architecture.md](docs/architecture.md)

@@ -48,6 +48,23 @@ describe('fetchTransactions with a category', () => {
   });
 });
 
+// F26B-42
+describe('fetchTransactions with a type and dates', () => {
+  test('adds the category, type and dates that are set', async () => {
+    mockFetch(new Response(JSON.stringify([])));
+
+    await fetchTransactions('Rent', { type: 'expense', from: '2026-11-01', to: '2026-11-30' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/transactions?category=Rent&type=expense&from=2026-11-01&to=2026-11-30', { headers: {} });
+  });
+
+  test('leaves out empty filters', async () => {
+    mockFetch(new Response(JSON.stringify([])));
+
+    await fetchTransactions('', { type: '', from: '2026-11-01', to: '' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/transactions?from=2026-11-01', { headers: {} });
+  });
+});
+
 describe('fetchCategories', () => {
   test('returns the category list from the API', async () => {
     mockFetch(new Response(JSON.stringify(['Dining', 'Rent'])));

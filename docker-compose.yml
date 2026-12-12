@@ -1,3 +1,4 @@
+# Full stack: PostgreSQL + API + web. Copy .env.example to .env first (see README "Run with Docker").
 services:
   db:
     image: postgres:16
@@ -14,31 +15,39 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
   api:
     build: ./backend
     environment:
       PORT: "4002"
-      # TODO 1: Set database hostname to Compose service name (not localhost)
+      # Inside Compose the database host is the service name "db", not localhost.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (e.g. openssl rand -hex 32)}
+      # Login/register brute-force limit (optional; defaults 10 attempts per 15 minutes).
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
+      AUTH_RATE_LIMIT_WINDOW_MS: ${AUTH_RATE_LIMIT_WINDOW_MS:-900000}
     ports:
       - "4002:4002"
     depends_on:
       db:
-        # TODO 2: Ensure API waits until DB health check passes, not just process start
+        # Wait until PostgreSQL accepts connections, not just until its process starts.
         condition: service_healthy
+    restart: unless-stopped
 
   web:
     build: ./frontend
     environment:
-      # TODO 3: Point API proxy to backend service name and internal port
-      API_PROXY_TARGET: http://api:4002
+      # nginx forwards /api/* here: the backend's service name and internal port.
+      API_UPSTREAM: http://api:4002
     ports:
-      - "5175:5175"
+      # The app stays at http://localhost:5175 (nginx listens on 80 inside the container).
+      - "5175:80"
     depends_on:
-      - api
+      api:
+        # The API image has a HEALTHCHECK on /api/health.
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   postgres_data:
-

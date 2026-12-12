@@ -244,3 +244,68 @@ describe('App delete transaction', () => {
     await waitFor(() => expect(screen.queryByText('Coffee')).toBeNull());
   });
 });
+
+// F26B-42: filter the list by type and date range.
+describe('App type and date filters', () => {
+  const paycheck = { id: '1', title: 'Paycheck', amount: 2000, category: 'Salary', type: 'income' as const, date: '2026-11-01T12:00:00Z' };
+  const groceries = { id: '2', title: 'Groceries', amount: 80, category: 'Food', type: 'expense' as const, date: '2026-11-15T12:00:00Z' };
+
+  async function renderWithData() {
+    fetchSummaryMock.mockResolvedValue({ totalIncome: 2000, totalExpenses: 80, net: 1920 });
+    fetchTransactionsMock.mockResolvedValueOnce([paycheck, groceries]);
+    render(<App />);
+    await screen.findByText('Paycheck');
+  }
+
+  test('picking a type reloads the list with that type', async () => {
+    await renderWithData();
+    fetchTransactionsMock.mockResolvedValueOnce([paycheck]);
+
+    fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value: 'income' } });
+
+    await waitFor(() => expect(screen.queryByText('Groceries')).toBeNull());
+    expect(screen.getByText('Paycheck')).toBeTruthy();
+    expect(fetchTransactionsMock).toHaveBeenLastCalledWith('', { type: 'income', from: '', to: '' });
+  });
+
+  test('dates combine with the type and the category', async () => {
+    await renderWithData();
+    fetchTransactionsMock.mockResolvedValue([groceries]);
+
+    fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value: 'expense' } });
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-10' } });
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-30' } });
+
+    await waitFor(() =>
+      expect(fetchTransactionsMock).toHaveBeenLastCalledWith('', { type: 'expense', from: '2026-11-10', to: '2026-11-30' })
+    );
+  });
+
+  test('a range that ends before it starts shows a message and does not call the API', async () => {
+    await renderWithData();
+    fetchTransactionsMock.mockResolvedValue([]);
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-30' } });
+    const callsBefore = fetchTransactionsMock.mock.calls.length;
+
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-01' } });
+
+    expect(await screen.findByText('"From" must be on or before "To".')).toBeTruthy();
+    expect(fetchTransactionsMock.mock.calls.length).toBe(callsBefore);
+  });
+
+  test('when nothing matches, "Show all" clears the type and the dates', async () => {
+    await renderWithData();
+    fetchTransactionsMock.mockResolvedValueOnce([]);
+
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2025-01-01' } });
+    expect(await screen.findByText(/No transactions match these filters\./)).toBeTruthy();
+    expect(screen.queryByText('No transactions yet.')).toBeNull();
+
+    fetchTransactionsMock.mockResolvedValueOnce([paycheck, groceries]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+
+    expect(await screen.findByText('Groceries')).toBeTruthy();
+    expect(screen.getByLabelText('From date')).toHaveProperty('value', '');
+    expect(fetchTransactionsMock).toHaveBeenLastCalledWith('');
+  });
+});

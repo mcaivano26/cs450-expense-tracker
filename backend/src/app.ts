@@ -9,7 +9,7 @@ import {
 } from './schemas/transaction.js';
 import { validateBody } from './middleware/validateBody.js';
 import { AUTH_REQUIRED, getAuthUserId, rejectOwnerFields, requireAuth } from './middleware/requireAuth.js';
-import { transactionListQuerySchema } from './schemas/transactionQuery.js';
+import { transactionListQuerySchema, transactionListWhere } from './schemas/transactionQuery.js';
 import { findDuplicateTransaction } from './duplicates.js';
 import { currentMonth, monthlySummaryQuerySchema, monthRange } from './schemas/monthQuery.js';
 import { buildHealthResponse, type HealthResponse } from './types/health.js';
@@ -27,8 +27,6 @@ app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 app.use(createAuthRouter(prisma));
 
-app.use('/api/auth', createAuthRouter(prisma));
-
 app.get('/api/health', (_req, res) => {
   const body: HealthResponse = buildHealthResponse();
   res.json(body);
@@ -38,6 +36,7 @@ app.get('/api/health', (_req, res) => {
 // The owner is always the token's user: client-supplied owner ids are rejected, never used.
 
 // F26B-10: optional ?category=Dining shows only that category's transactions.
+// F26B-42: optional ?type=expense|income and ?from=YYYY-MM-DD / ?to=YYYY-MM-DD (both days included).
 app.get('/api/transactions', requireAuth, async (req, res) => {
   const query = transactionListQuerySchema.safeParse(req.query);
   if (query.success === false) {
@@ -47,13 +46,11 @@ app.get('/api/transactions', requireAuth, async (req, res) => {
     });
     return;
   }
-  const { category } = query.data;
-
   try {
     const userId = getAuthUserId(res);
     const transactions = await prisma.transaction.findMany({
-      // Without a category this is the same query as before: all of the user's transactions.
-      where: { userId, ...(category && { category }) },
+      // With no filters this is the same query as before: all of the user's transactions.
+      where: transactionListWhere(userId, query.data),
       orderBy: { date: 'desc' }
     });
     res.json(transactions);
