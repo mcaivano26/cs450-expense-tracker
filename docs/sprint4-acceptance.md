@@ -58,7 +58,7 @@ cd ../frontend && npm test && npm run lint && npm run build
 | Frontend: `npm test` | **88 / 88 passed** (11 files), including 12 new date/type filter tests |
 | Frontend: `npm run lint`, `npm run build` | clean, build OK |
 | Docker: `docker compose up --build --wait` + `sh scripts/smoke-test.sh` | all 3 containers healthy; all smoke checks passed |
-| CI (GitHub Actions) on the Sprint 4 PR | _link added after the PR's run turns green_ |
+| CI (GitHub Actions) on the Sprint 4 PR | backend, frontend and docker jobs on [PR #41](https://github.com/mcaivano26/cs450-expense-tracker/pull/41) ([checks](https://github.com/mcaivano26/cs450-expense-tracker/pull/41/checks)). The first run caught a TypeScript build error in the Docker job; fixed in `90aabff`, which also added a `tsc --noEmit` step to the backend job |
 | `npm audit` (backend and frontend) | **0 vulnerabilities** (was 9 and 2, see section 4) |
 
 **CI** (`.github/workflows/ci.yml`) runs on every pull request into `main` and every push to `main`:
