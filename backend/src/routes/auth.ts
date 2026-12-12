@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { validateBody } from '../middleware/validateBody.js';
+import { authRateLimitFromEnv, createRateLimiter, type RateLimitOptions } from '../middleware/rateLimit.js';
 import { loginSchema, registerSchema, type LoginInput, type RegisterInput } from '../schemas/auth.js';
 import {
   TIMING_EQUALIZER_HASH,
@@ -18,10 +19,12 @@ export const DUPLICATE_EMAIL = 'An account with this email already exists';
 /** Same body for an unknown email and a wrong password, so a response never reveals which one was wrong. */
 export const INVALID_LOGIN = 'Invalid email or password';
 
-export function createAuthRouter(prisma: PrismaClient): Router {
+export function createAuthRouter(prisma: PrismaClient, rateLimit: RateLimitOptions = authRateLimitFromEnv()): Router {
   const router = Router();
+  // Sprint 4: brute-force protection. Runs before validation, so every attempt counts.
+  const limitAttempts = createRateLimiter(rateLimit);
 
-  router.post('/api/auth/register', validateBody(registerSchema), async (req, res) => {
+  router.post('/api/auth/register', limitAttempts, validateBody(registerSchema), async (req, res) => {
     // validateBody already trimmed the name and normalized the email.
     const { name, email, password } = req.body as RegisterInput;
 
@@ -51,7 +54,7 @@ export function createAuthRouter(prisma: PrismaClient): Router {
     }
   });
 
-  router.post('/api/auth/login', validateBody(loginSchema), async (req, res) => {
+  router.post('/api/auth/login', limitAttempts, validateBody(loginSchema), async (req, res) => {
     const { email, password } = req.body as LoginInput;
 
     try {

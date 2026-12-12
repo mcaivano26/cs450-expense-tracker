@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeMessages } from './messages.js';
 
 /**
  * F26B-7: rules for the query string of GET /api/summary/monthly, e.g. ?month=2026-11
@@ -6,7 +7,7 @@ import { z } from 'zod';
  */
 export const monthlySummaryQuerySchema = z.object({
   month: z
-    .string({ invalid_type_error: 'Month must be a single value' })
+    .string(typeMessages(undefined, 'Month must be a single value'))
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must look like 2026-11 (year-month)')
     .optional()
 });

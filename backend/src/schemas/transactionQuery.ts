@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeMessages } from './messages.js';
 
 /**
  * F26B-10: rules for the query string of GET /api/transactions, e.g. ?category=Dining
@@ -7,7 +8,7 @@ import { z } from 'zod';
 export const transactionListQuerySchema = z.object({
   category: z
     // A single text value. ?category=A&category=B arrives as an array and is rejected.
-    .string({ invalid_type_error: 'Category must be a single value' })
+    .string(typeMessages(undefined, 'Category must be a single value'))
     .trim()
     .max(50, 'Category must be 50 characters or fewer')
     .optional()

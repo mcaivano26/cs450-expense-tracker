@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeMessages } from './messages.js';
 
 /**
  * Rules for the JSON body of POST /api/transactions (creating an expense).
@@ -7,7 +8,7 @@ import { z } from 'zod';
 export const createTransactionSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(100, 'Title must be 100 characters or fewer'),
   amount: z
-    .number({ required_error: 'Amount is required', invalid_type_error: 'Amount must be a number' })
+    .number(typeMessages('Amount is required', 'Amount must be a number'))
     .positive('Amount must be greater than 0')
     .max(1_000_000, 'Amount must be 1,000,000 or less'),
   category: z.string().trim().min(1, 'Category is required').max(50, 'Category must be 50 characters or fewer'),
@@ -23,5 +24,9 @@ export const createTransactionSchema = z.object({
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
 
 // F26B-32: same rules as creating, but every field is optional for an edit.
-export const updateTransactionSchema = createTransactionSchema.partial();
+// Zod 4 would fill in the `type` default ('expense') even when an edit leaves it out, which would turn an
+// edited income into an expense. So the edit schema uses a `type` with no default.
+export const updateTransactionSchema = createTransactionSchema
+  .extend({ type: z.enum(['expense', 'income']) })
+  .partial();
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;

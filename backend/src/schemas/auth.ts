@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { typeMessages } from './messages.js';
 
 /**
  * Emails are trimmed and lowercased before validation, so " Ann@Example.com " and "ann@example.com"
  * are the same account. Register and login both use this so they always agree.
  */
 const normalizedEmail = z
-  .string({ required_error: 'Email is required', invalid_type_error: 'Email must be text' })
+  .string(typeMessages('Email is required', 'Email must be text'))
   .trim()
   .toLowerCase();
 
@@ -15,7 +16,7 @@ const normalizedEmail = z
  */
 export const registerSchema = z.object({
   name: z
-    .string({ required_error: 'Name is required', invalid_type_error: 'Name must be text' })
+    .string(typeMessages('Name is required', 'Name must be text'))
     .trim()
     .min(1, 'Name is required')
     .max(100, 'Name must be 100 characters or fewer'),
@@ -27,7 +28,7 @@ export const registerSchema = z.object({
   // Not trimmed: spaces in a password are allowed and count.
   // bcrypt only uses the first 72 bytes, so longer passwords are rejected instead of silently cut.
   password: z
-    .string({ required_error: 'Password is required', invalid_type_error: 'Password must be text' })
+    .string(typeMessages('Password is required', 'Password must be text'))
     .min(8, 'Password must be at least 8 characters')
     .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be 72 bytes or fewer')
 });
@@ -41,7 +42,7 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export const loginSchema = z.object({
   email: normalizedEmail.min(1, 'Email is required'),
   password: z
-    .string({ required_error: 'Password is required', invalid_type_error: 'Password must be text' })
+    .string(typeMessages('Password is required', 'Password must be text'))
     .min(1, 'Password is required')
 });
 

@@ -27,8 +27,6 @@ app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 app.use(createAuthRouter(prisma));
 
-app.use('/api/auth', createAuthRouter(prisma));
-
 app.get('/api/health', (_req, res) => {
   const body: HealthResponse = buildHealthResponse();
   res.json(body);
