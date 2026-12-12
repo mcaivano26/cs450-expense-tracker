@@ -1,12 +1,15 @@
-# CI for the Expense Tracker (Assignment 2, Sharon Johnson)
-# Runs on every pull request into main. Node 22 because Vitest 5 requires Node 22.12 or newer.
-# Two jobs run side by side:
-#   backend:  install -> lint -> prepare database -> run the test suite
-#   frontend: install -> type-check and build (the frontend has no tests yet)
+# CI for the Expense Tracker.
+# Runs on every pull request into main and every push to main. Node 22 because Vitest 5 requires Node 22.12 or newer.
+# Three jobs:
+#   backend:  install -> audit -> lint -> prepare database -> run the test suite
+#   frontend: install -> audit -> lint -> test -> type-check and build
+#   docker:   build both images -> start the full stack -> smoke test -> stop
 name: CI
 
 on:
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
 
 # The workflow only needs to read the code, never change it.
@@ -15,7 +18,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend - install, lint, test
+    name: Backend - install, audit, lint, test
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -56,6 +59,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Fail on any high or critical advisory in the packages the API runs with.
+      - name: Security audit
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm run lint
 
@@ -69,7 +76,7 @@ jobs:
         run: npm test
 
   frontend:
-    name: Frontend - install, build
+    name: Frontend - install, audit, lint, test, build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -88,6 +95,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Security audit
+        run: npm audit --audit-level=high
+
       - name: Lint
         run: npm run lint
 
@@ -96,3 +106,30 @@ jobs:
 
       - name: Build (type-check + bundle)
         run: npm run build
+
+  docker:
+    name: Docker - build, run, smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      # CI-only values. The JWT secret is random for each run and never stored.
+      - name: Create .env from the example
+        run: |
+          cp .env.example .env
+          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
+
+      - name: Build and start db, api and web
+        run: docker compose up -d --build --wait
+
+      - name: Smoke test
+        run: sh scripts/smoke-test.sh
+
+      - name: Show container logs if something failed
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop and remove containers and the volume
+        if: always()
+        run: docker compose down -v
