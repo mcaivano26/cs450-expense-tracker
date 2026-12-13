@@ -95,3 +95,23 @@ Ran backend and frontend and did several simple tests, including invalid inputs.
 ChatGPT Codex.
 Asked to generate tests for the frontend. Generated tests for the client api. Asked to also generate tests for tsx components. Added more tests to main file and generated a separate one for the transaction form file.
 All generated tests passed. Produced a warning suggesting to add isolate: false to config, which I did.
+
+## Sharon Johnson (SharonSusan77): Sprint 3, F26B-59, F26B-10, F26B-7 and login page
+
+**Prompt/request:** I asked Claude (Anthropic) to help me build registration with password hashing, the category filter, the monthly summary cards and the login page, and to explain each part.
+
+**AI response summary:** Claude drafted the routes, the React components and the tests for each feature.
+
+**What I changed myself:** I chose the login page design (our logo, with a light teal from the logo). I found that saving an edit failed after login was added, and reported it. I resolved the merge conflict with PR #25.
+
+**How I verified it:** Backend and frontend tests passed, and I tested each feature in the browser.
+
+## Sharon Johnson (SharonSusan77): Sprint 4, F26B-43, F26B-57, F26B-49 and F26B-64
+
+**Prompt/request:** I asked Claude (Anthropic) to help me build delete, duplicate detection, the data import and the JWT docs, and to check which of my Jira tasks were already done.
+
+**AI response summary:** Claude drafted the routes, UI, tests and the architecture docs. It found that F26B-25 and F26B-26 were already done in Jovhems's PR #35.
+
+**What I changed myself:** I chose to ask "keep it or not" for duplicates instead of blocking them. I fixed my local database migration after merging PR #35, without losing data. I found the two-tab login bug while testing.
+
+**How I verified it:** All tests passed (backend 173, frontend 76), the import returned `{"imported":1000}`, and I tested delete and duplicates in the browser.
